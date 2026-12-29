@@ -1,0 +1,208 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess Goat</title>
+<script type="module">
+import { Chess } from "https://esm.sh/chess.js@1.4.0";
+
+const game = new Chess();
+const pieces = {
+ w:{k:"♔",q:"♕",r:"♖",b:"♗",n:"♘",p:"♙"},
+ b:{k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"}
+};
+
+let selected = null;
+let started = false;
+let active = "w";
+let remaining = {w:180,b:180};
+let timer = null;
+let history = [];
+
+const board = document.getElementById("board");
+const moves = document.getElementById("moves");
+const status = document.getElementById("status");
+
+function format(n) {
+ return Math.floor(n/60)+":"+String(n%60).padStart(2,"0");
+}
+
+function render() {
+ board.innerHTML = "";
+ const rows = game.board();
+
+ rows.forEach((row,r) => row.forEach((piece,c) => {
+  const square = String.fromCharCode(97+c)+(8-r);
+  const el = document.createElement("button");
+  el.className = "square "+((r+c)%2?"dark":"light");
+  if(selected===square) el.classList.add("selected");
+
+  if(piece) {
+   el.textContent = pieces[piece.color][piece.type];
+   el.classList.add(piece.color==="w"?"whitepiece":"blackpiece");
+  }
+
+  if(selected && game.moves({square:selected,verbose:true}).some(m=>m.to===square)) {
+   el.classList.add("target");
+  }
+
+  el.onclick = () => clickSquare(square);
+  board.appendChild(el);
+ }));
+
+ document.getElementById("whiteTime").textContent=format(remaining.w);
+ document.getElementById("blackTime").textContent=format(remaining.b);
+
+ moves.innerHTML = history.map((m,i)=>
+  `<span>${i%2===0?Math.floor(i/2)+1+". ":""}${m}</span>`
+ ).join(" ");
+
+ if(game.isGameOver()) {
+  stopTimer();
+  status.textContent = game.isCheckmate() ? "Şah mat!" : "Oyun berabere!";
+ } else {
+  status.textContent = game.isCheck() ? "ŞAH!" : 
+   (game.turn()==="w"?"Beyazın sırası":"Siyahın sırası");
+ }
+}
+
+function clickSquare(square) {
+ if(!started || game.isGameOver() || remaining[game.turn()]<=0) return;
+
+ const piece = game.get(square);
+
+ if(selected) {
+  try {
+   const move = game.move({from:selected,to:square,promotion:"q"});
+   if(move) {
+    history.push(move.san);
+    selected=null;
+    render();
+    return;
+   }
+  } catch(e) {}
+ }
+
+ selected = piece && piece.color===game.turn() ? square : null;
+ render();
+}
+
+function startTimer() {
+ if(timer) return;
+ started=true;
+ timer=setInterval(()=>{
+  if(game.isGameOver()) return stopTimer();
+  remaining[game.turn()]--;
+  if(remaining[game.turn()]<=0) {
+   remaining[game.turn()]=0;
+   stopTimer();
+   status.textContent="Süre bitti!";
+  }
+  render();
+ },1000);
+}
+
+function stopTimer() {
+ clearInterval(timer);
+ timer=null;
+}
+
+document.getElementById("start").onclick=startTimer;
+
+document.getElementById("reset").onclick=()=>{
+ stopTimer();
+ game.reset();
+ history=[];
+ selected=null;
+ started=false;
+ remaining={w:180,b:180};
+ render();
+};
+
+document.getElementById("undo").onclick=()=>{
+ stopTimer();
+ if(history.length) {
+  game.undo();
+  history.pop();
+  selected=null;
+  started=false;
+  render();
+ }
+};
+
+document.querySelectorAll("[data-time]").forEach(btn=>{
+ btn.onclick=()=>{
+  stopTimer();
+  const t=Number(btn.dataset.time)*60;
+  remaining={w:t,b:t};
+  game.reset();
+  history=[];
+  selected=null;
+  started=false;
+  document.querySelectorAll("[data-time]").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");
+  render();
+ };
+});
+
+render();
+</script>
+<style>
+body {
+ background:#171923;color:white;
+ font-family:Arial,sans-serif;
+ text-align:center;margin:0;padding:20px;
+}
+h1 {color:#8ee6a5;font-size:36px}
+#board {
+ width:min(90vw,520px);
+ aspect-ratio:1;
+ display:grid;grid-template-columns:repeat(8,1fr);
+ margin:20px auto;
+ border:4px solid #343b49;
+}
+.square {
+ border:0;padding:0;
+ display:flex;align-items:center;justify-content:center;
+ font-size:clamp(24px,8vw,55px);
+ cursor:pointer;
+}
+.light {background:#eeeed2}
+.dark {background:#769656}
+.whitepiece {color:#fff;text-shadow:1px 2px 3px #222}
+.blackpiece {color:#171717}
+.selected {background:#f5d76e}
+.target {outline:4px solid #287d42;outline-offset:-7px}
+button {
+ border:0;border-radius:9px;padding:12px 16px;
+ margin:4px;background:#343b49;color:white;
+ font-size:16px;cursor:pointer;
+}
+button.active {background:#368a59}
+#status {font-size:20px;margin:15px}
+.times {display:flex;justify-content:center;gap:12px;font-size:22px}
+#moves {max-width:520px;margin:15px auto;display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+</style>
+</head>
+<body>
+<h1>♟ CHESS GOAT</h1>
+<div class="times">
+<div>⚪ <span id="whiteTime">3:00</span></div>
+<div>⚫ <span id="blackTime">3:00</span></div>
+</div>
+<div>
+<button data-time="1">1 Dakika</button>
+<button data-time="3" class="active">3 Dakika</button>
+<button data-time="10">10 Dakika</button>
+</div>
+<div id="status">Beyazın sırası</div>
+<div id="board"></div>
+<button id="start">Oyunu Başlat</button>
+<button id="undo">Geri Al</button>
+<button id="reset">Yeni Oyun</button>
+<h3>Hamle Geçmişi</h3>
+<div id="moves"></div>
+</body>
+</html>
